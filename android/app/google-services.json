@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "111451388739",
+    "firebase_url": "https://earnavo-default-rtdb.firebaseio.com",
+    "project_id": "earnavo",
+    "storage_bucket": "earnavo.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:111451388739:android:6be774371b3ae66eed4df6",
+        "android_client_info": {
+          "package_name": "com.earnova.earnova"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDzEoHWbHqSsv-9s5hJoYOGR37KAfEDTSE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
