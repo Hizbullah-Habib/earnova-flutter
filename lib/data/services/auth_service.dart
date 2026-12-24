@@ -21,6 +21,8 @@ class AuthService {
       case 'invalid-credential':
       case 'wrong-password':
         return 'Invalid email or password.';
+      case 'requires-recent-login':
+        return 'Please enter your current password to confirm account deletion.';
       case 'network-request-failed':
         return 'Network issue detected. Check Wi-Fi or mobile data.';
       default:
@@ -36,7 +38,10 @@ class AuthService {
 
     if (rawDisplay.contains('|')) {
       final parts = rawDisplay.split('|');
-      detectedRole = parts[0].trim().toLowerCase();
+      final parsedRole = parts[0].trim().toLowerCase();
+      detectedRole = (parsedRole == 'client' || parsedRole == 'admin')
+          ? parsedRole
+          : 'student';
       detectedName = parts.sublist(1).join('|').trim();
     } else {
       detectedName = rawDisplay.trim();
@@ -69,7 +74,10 @@ class AuthService {
       final cleanName = name.trim();
       final cleanEmail = email.trim().toLowerCase();
       final cleanPassword = password.trim();
-      final cleanRole = role.trim().toLowerCase();
+      final requestedRole = role.trim().toLowerCase();
+
+      // Security: Never allow self-registration as 'admin'
+      final cleanRole = (requestedRole == 'client') ? 'client' : 'student';
 
       final cred = await _auth
           .createUserWithEmailAndPassword(
@@ -155,6 +163,35 @@ class AuthService {
     } catch (_) {}
 
     return _fallbackFromFirebase(firebaseUser, firebaseUser.email ?? '');
+  }
+
+  /// Play Store Mandatory: Permanently deletes user Firestore record & Auth account
+  Future<void> deleteAccount({required String password}) async {
+    final firebaseUser = _auth.currentUser;
+    if (firebaseUser == null || firebaseUser.email == null) {
+      throw Exception('No active user session found.');
+    }
+
+    try {
+      final credential = EmailAuthProvider.credential(
+        email: firebaseUser.email!,
+        password: password.trim(),
+      );
+
+      await firebaseUser
+          .reauthenticateWithCredential(credential)
+          .timeout(const Duration(seconds: 15));
+
+      final uid = firebaseUser.uid;
+
+      // Delete Firestore user profile document
+      await _dbService.deleteUser(uid).timeout(const Duration(seconds: 8));
+
+      // Delete Firebase Authentication user
+      await firebaseUser.delete().timeout(const Duration(seconds: 15));
+    } on FirebaseAuthException catch (e) {
+      throw Exception(_readableAuthError(e));
+    }
   }
 
   Future<void> signOut() async {

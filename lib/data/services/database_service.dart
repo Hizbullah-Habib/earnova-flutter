@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -28,8 +29,21 @@ class DatabaseService {
   DatabaseReference get _projectsRef => _db.child(DbPaths.projects);
   DatabaseReference get _proposalsRef => _db.child(DbPaths.proposals);
 
+  /// Appends the current Firebase Auth ID token so locked RTDB rules authorize the request.
+  Future<Uri> _authUri(String path) async {
+    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    final cleanPath = path.startsWith('/') ? path.substring(1) : path;
+    if (token != null && token.isNotEmpty) {
+      return Uri.parse('$_baseUrl/$cleanPath.json?auth=$token');
+    }
+    return Uri.parse('$_baseUrl/$cleanPath.json');
+  }
+
   Future<void> _ensureSuccess(http.Response res, String action) async {
     if (res.statusCode < 200 || res.statusCode >= 300) {
+      if (res.statusCode == 401 || res.statusCode == 403) {
+        throw Exception('$action unauthorized. Please sign in again.');
+      }
       throw Exception('$action failed (HTTP ${res.statusCode})');
     }
   }
@@ -37,7 +51,7 @@ class DatabaseService {
   // ==================== USERS & SUBSCRIPTIONS ====================
 
   Future<void> saveUser(AppUser user) async {
-    final url = Uri.parse('$_baseUrl/${DbPaths.users}/${user.uid}.json');
+    final url = await _authUri('${DbPaths.users}/${user.uid}');
     final res = await http
         .put(
       url,
@@ -49,7 +63,7 @@ class DatabaseService {
   }
 
   Future<AppUser?> getUser(String uid) async {
-    final url = Uri.parse('$_baseUrl/${DbPaths.users}/$uid.json');
+    final url = await _authUri('${DbPaths.users}/$uid');
     final res = await http.get(url).timeout(const Duration(seconds: 10));
     if (res.statusCode == 200 && res.body != 'null') {
       final decoded = jsonDecode(res.body);
@@ -61,7 +75,7 @@ class DatabaseService {
   }
 
   Future<List<AppUser>> fetchAllUsers() async {
-    final url = Uri.parse('$_baseUrl/${DbPaths.users}.json');
+    final url = await _authUri(DbPaths.users);
     final res = await http.get(url).timeout(const Duration(seconds: 10));
     final list = <AppUser>[];
     if (res.statusCode == 200 && res.body != 'null') {
@@ -84,9 +98,10 @@ class DatabaseService {
     required String accountStatus,
     required String subscriptionStatus,
   }) async {
+    final url = await _authUri('${DbPaths.users}/$uid');
     final res = await http
         .patch(
-      Uri.parse('$_baseUrl/${DbPaths.users}/$uid.json'),
+      url,
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({
         'name': name.trim(),
@@ -106,9 +121,10 @@ class DatabaseService {
     required String skills,
     String resumeUrl = '',
   }) async {
+    final url = await _authUri('${DbPaths.users}/$uid');
     final res = await http
         .patch(
-      Uri.parse('$_baseUrl/${DbPaths.users}/$uid.json'),
+      url,
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({
         'name': name.trim(),
@@ -121,15 +137,56 @@ class DatabaseService {
     await _ensureSuccess(res, 'Update profile');
   }
 
+  /// Google Play Mandatory: Permanently deletes user profile, proposals, and open projects.
+  Future<void> deleteUser(String uid) async {
+    // 1. Delete user profile record
+    final userUrl = await _authUri('${DbPaths.users}/$uid');
+    final res = await http.delete(userUrl).timeout(const Duration(seconds: 10));
+    await _ensureSuccess(res, 'Delete user profile');
+
+    // 2. Best-effort cleanup of student's proposals
+    try {
+      final proposalsUrl = await _authUri(DbPaths.proposals);
+      final propRes =
+      await http.get(proposalsUrl).timeout(const Duration(seconds: 10));
+      if (propRes.statusCode == 200 && propRes.body != 'null') {
+        final decoded = jsonDecode(propRes.body);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            final projectId = entry.key.toString();
+            final studentMap = entry.value;
+            if (studentMap is Map && studentMap.containsKey(uid)) {
+              final delPropUrl =
+              await _authUri('${DbPaths.proposals}/$projectId/$uid');
+              await http.delete(delPropUrl).timeout(const Duration(seconds: 8));
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 3. Best-effort cleanup of client's open projects
+    try {
+      final projects = await fetchProjectsOnce();
+      for (final p in projects) {
+        if (p.clientId == uid && p.status == AppConstants.statusOpen) {
+          final delProjUrl = await _authUri('${DbPaths.projects}/${p.id}');
+          await http.delete(delProjUrl).timeout(const Duration(seconds: 8));
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<void> requestProSubscription({
     required String uid,
     required String method,
     required String senderNumber,
     required String transactionRef,
   }) async {
+    final url = await _authUri('${DbPaths.users}/$uid');
     final res = await http
         .patch(
-      Uri.parse('$_baseUrl/${DbPaths.users}/$uid.json'),
+      url,
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({
         'subscriptionStatus': AppConstants.subProPending,
@@ -143,9 +200,10 @@ class DatabaseService {
   }
 
   Future<void> approveProSubscription(String uid) async {
+    final url = await _authUri('${DbPaths.users}/$uid');
     final res = await http
         .patch(
-      Uri.parse('$_baseUrl/${DbPaths.users}/$uid.json'),
+      url,
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({
         'subscriptionStatus': AppConstants.subProActive,
@@ -156,9 +214,10 @@ class DatabaseService {
   }
 
   Future<void> rejectProSubscription(String uid) async {
+    final url = await _authUri('${DbPaths.users}/$uid');
     final res = await http
         .patch(
-      Uri.parse('$_baseUrl/${DbPaths.users}/$uid.json'),
+      url,
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({
         'subscriptionStatus': AppConstants.subFree,
@@ -195,7 +254,7 @@ class DatabaseService {
       status: AppConstants.statusOpen,
     );
 
-    final url = Uri.parse('$_baseUrl/${DbPaths.projects}/$projectId.json');
+    final url = await _authUri('${DbPaths.projects}/$projectId');
     final res = await http
         .put(
       url,
@@ -207,7 +266,7 @@ class DatabaseService {
   }
 
   Future<List<ProjectModel>> fetchProjectsOnce() async {
-    final url = Uri.parse('$_baseUrl/${DbPaths.projects}.json');
+    final url = await _authUri(DbPaths.projects);
     final res = await http.get(url).timeout(const Duration(seconds: 10));
     final list = <ProjectModel>[];
     if (res.statusCode == 200 && res.body != 'null') {
@@ -311,9 +370,10 @@ class DatabaseService {
     required String deadline,
     required String status,
   }) async {
+    final url = await _authUri('${DbPaths.projects}/$projectId');
     final res = await http
         .patch(
-      Uri.parse('$_baseUrl/${DbPaths.projects}/$projectId.json'),
+      url,
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({
         'title': title.trim(),
@@ -328,17 +388,16 @@ class DatabaseService {
   }
 
   Future<void> deleteProjectByAdmin(String projectId) async {
-    final res = await http
-        .delete(Uri.parse('$_baseUrl/${DbPaths.projects}/$projectId.json'))
-        .timeout(const Duration(seconds: 10));
+    final url = await _authUri('${DbPaths.projects}/$projectId');
+    final res = await http.delete(url).timeout(const Duration(seconds: 10));
     await _ensureSuccess(res, 'Delete project');
   }
 
   // ==================== PROPOSALS & WORKFLOW ====================
 
   Future<void> submitProposal(ProposalModel proposal) async {
-    final url = Uri.parse(
-      '$_baseUrl/${DbPaths.proposals}/${proposal.projectId}/${proposal.studentId}.json',
+    final url = await _authUri(
+      '${DbPaths.proposals}/${proposal.projectId}/${proposal.studentId}',
     );
     final res = await http
         .put(
@@ -350,8 +409,8 @@ class DatabaseService {
     await _ensureSuccess(res, 'Submit proposal');
   }
 
-  Future<Map<String, int>> fetchAllProposalCounts() async{
-    final url = Uri.parse('$_baseUrl/${DbPaths.proposals}.json');
+  Future<Map<String, int>> fetchAllProposalCounts() async {
+    final url = await _authUri(DbPaths.proposals);
     final res = await http.get(url).timeout(const Duration(seconds: 10));
     final Map<String, int> counts = {};
     if (res.statusCode == 200 && res.body != 'null') {
@@ -368,7 +427,7 @@ class DatabaseService {
   }
 
   Future<Set<String>> fetchAppliedProjectIdsForStudent(String studentId) async {
-    final url = Uri.parse('$_baseUrl/${DbPaths.proposals}.json');
+    final url = await _authUri(DbPaths.proposals);
     final res = await http.get(url).timeout(const Duration(seconds: 10));
     final Set<String> appliedIds = {};
     if (res.statusCode == 200 && res.body != 'null') {
@@ -386,7 +445,7 @@ class DatabaseService {
 
   Stream<List<ProposalModel>> streamProjectProposals(String projectId) async* {
     try {
-      final url = Uri.parse('$_baseUrl/${DbPaths.proposals}/$projectId.json');
+      final url = await _authUri('${DbPaths.proposals}/$projectId');
       final res = await http.get(url).timeout(const Duration(seconds: 10));
       if (res.statusCode == 200 && res.body != 'null') {
         final decoded = jsonDecode(res.body);
@@ -425,18 +484,20 @@ class DatabaseService {
     required String projectId,
     required String studentId,
   }) async {
+    final url1 = await _authUri('${DbPaths.proposals}/$projectId/$studentId');
     final r1 = await http
         .patch(
-      Uri.parse('$_baseUrl/${DbPaths.proposals}/$projectId/$studentId.json'),
+      url1,
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'status': 'Accepted'}),
     )
         .timeout(const Duration(seconds: 10));
     await _ensureSuccess(r1, 'Accept proposal');
 
+    final url2 = await _authUri('${DbPaths.projects}/$projectId');
     final r2 = await http
         .patch(
-      Uri.parse('$_baseUrl/${DbPaths.projects}/$projectId.json'),
+      url2,
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({
         'status': AppConstants.statusInProgress,
@@ -451,9 +512,10 @@ class DatabaseService {
     required String projectId,
     required String submissionLink,
   }) async {
+    final url = await _authUri('${DbPaths.projects}/$projectId');
     final res = await http
         .patch(
-      Uri.parse('$_baseUrl/${DbPaths.projects}/$projectId.json'),
+      url,
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({
         'status': AppConstants.statusSubmitted,
@@ -468,9 +530,10 @@ class DatabaseService {
     required String projectId,
     required String revisionNote,
   }) async {
+    final url = await _authUri('${DbPaths.projects}/$projectId');
     final res = await http
         .patch(
-      Uri.parse('$_baseUrl/${DbPaths.projects}/$projectId.json'),
+      url,
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({
         'status': AppConstants.statusRevision,
@@ -482,9 +545,10 @@ class DatabaseService {
   }
 
   Future<void> markCompleted(String projectId) async {
+    final url = await _authUri('${DbPaths.projects}/$projectId');
     final res = await http
         .patch(
-      Uri.parse('$_baseUrl/${DbPaths.projects}/$projectId.json'),
+      url,
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'status': AppConstants.statusCompleted}),
     )
@@ -529,9 +593,10 @@ class DatabaseService {
       status: AppConstants.payHeld,
     );
 
+    final url = await _authUri('${DbPaths.payments}/$paymentId');
     final res = await http
         .put(
-      Uri.parse('$_baseUrl/${DbPaths.payments}/$paymentId.json'),
+      url,
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode(payment.toMap()),
     )
@@ -540,7 +605,7 @@ class DatabaseService {
   }
 
   Future<List<PaymentModel>> fetchAllPayments() async {
-    final url = Uri.parse('$_baseUrl/${DbPaths.payments}.json');
+    final url = await _authUri(DbPaths.payments);
     final res = await http.get(url).timeout(const Duration(seconds: 10));
     final list = <PaymentModel>[];
     if (res.statusCode == 200 && res.body != 'null') {
@@ -568,9 +633,10 @@ class DatabaseService {
     required String paymentId,
     required String status,
   }) async {
+    final url = await _authUri('${DbPaths.payments}/$paymentId');
     final res = await http
         .patch(
-      Uri.parse('$_baseUrl/${DbPaths.payments}/$paymentId.json'),
+      url,
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'status': status}),
     )
@@ -627,9 +693,10 @@ class DatabaseService {
     ];
 
     for (final p in samples) {
+      final url = await _authUri('${DbPaths.payments}/${p.id}');
       final res = await http
           .put(
-        Uri.parse('$_baseUrl/${DbPaths.payments}/${p.id}.json'),
+        url,
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode(p.toMap()),
       )

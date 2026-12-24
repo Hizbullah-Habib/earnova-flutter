@@ -13,6 +13,7 @@ import '../../auth/viewmodels/auth_viewmodel.dart';
 import '../../auth/views/auth_screen.dart';
 import '../viewmodels/client_viewmodel.dart';
 
+import '../../../shared/widgets/delete_account_dialog.dart';
 class ClientHomeScreen extends StatefulWidget {
   final AppUser user;
   const ClientHomeScreen({super.key, required this.user});
@@ -43,6 +44,19 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
       context,
       MaterialPageRoute(builder: (_) => const AuthScreen()),
           (route) => false,
+    );
+  }
+  Future<void> _deleteAccount() async {
+    await showDeleteAccountDialog(
+      context: context,
+      onDeleted: () {
+        if (!mounted) return;
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const AuthScreen()),
+          (route) => false,
+        );
+      },
     );
   }
 
@@ -842,7 +856,17 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
           ),
           onPressed: _logout,
           icon: const Icon(Icons.logout),
-          label: const Text('Sign Out'),
+          label: const Text('Sign Out'),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFFB91C1C),
+            side: const BorderSide(color: Color(0xFFB91C1C)),
+          ),
+          onPressed: _deleteAccount,
+          icon: const Icon(Icons.delete_forever),
+          label: const Text('Delete Account'),
         ),
       ],
     );

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_constants.dart';
@@ -13,6 +13,7 @@ import '../../auth/viewmodels/auth_viewmodel.dart';
 import '../../auth/views/auth_screen.dart';
 import '../viewmodels/admin_viewmodel.dart';
 
+import '../../../shared/widgets/delete_account_dialog.dart';
 class AdminHomeScreen extends StatefulWidget {
   final AppUser user;
   const AdminHomeScreen({super.key, required this.user});
@@ -37,6 +38,19 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       context,
       MaterialPageRoute(builder: (_) => const AuthScreen()),
           (route) => false,
+    );
+  }
+  Future<void> _deleteAccount() async {
+    await showDeleteAccountDialog(
+      context: context,
+      onDeleted: () {
+        if (!mounted) return;
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const AuthScreen()),
+          (route) => false,
+        );
+      },
     );
   }
 
@@ -250,7 +264,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Manage User • ${targetUser.email}',
+                'Manage User â€¢ ${targetUser.email}',
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
@@ -560,7 +574,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 subtitle: Text(
-                  '${u.email}\nRole: ${u.role.toUpperCase()} • Sub: ${u.subscriptionStatus}',
+                  '${u.email}\nRole: ${u.role.toUpperCase()} â€¢ Sub: ${u.subscriptionStatus}',
                 ),
                 isThreeLine: true,
                 trailing: Row(
@@ -657,12 +671,12 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              '${pay.clientName} → ${pay.studentName}',
+              '${pay.clientName} â†’ ${pay.studentName}',
               style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
             ),
             const SizedBox(height: 4),
             Text(
-              '${pay.amount} • Via ${pay.method}',
+              '${pay.amount} â€¢ Via ${pay.method}',
               style: const TextStyle(
                 fontWeight: FontWeight.w600,
                 color: AppColors.primaryGreen,
@@ -801,6 +815,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
               tooltip: 'Sign Out',
               icon: const Icon(Icons.logout),
               onPressed: _logout,
+            ),
+            IconButton(
+              tooltip: 'Delete Account',
+              icon: const Icon(Icons.delete_forever, color: Colors.red),
+              onPressed: _deleteAccount,
             ),
           ],
         ),
