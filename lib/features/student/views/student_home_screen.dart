@@ -1,3 +1,4 @@
+﻿import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -104,6 +105,12 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
   }
 
   void _openProUpgradeSheet() {
+    if (!kDebugMode) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pro subscriptions are paused pending Google Play Billing setup.')),
+      );
+      return;
+    }
     final vm = context.read<StudentViewModel>();
     final formKey = GlobalKey<FormState>();
     String selectedGateway = 'JazzCash';
@@ -138,7 +145,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    '${AppConstants.proMonthlyPrice} • Unlimited Proposals & Priority Badge',
+                    '${AppConstants.proMonthlyPrice} â€¢ Unlimited Proposals & Priority Badge',
                     style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                   ),
                   const SizedBox(height: 14),
@@ -404,7 +411,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Client: ${project.clientName} • Budget: ${project.budget}',
+                  'Client: ${project.clientName} â€¢ Budget: ${project.budget}',
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.textMuted,
@@ -536,7 +543,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                         SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Applied — Your proposal has been submitted for this listing.',
+                            'Applied â€” Your proposal has been submitted for this listing.',
                             style: TextStyle(
                               color: AppColors.primaryGreen,
                               fontWeight: FontWeight.w600,
@@ -901,7 +908,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                     pay.projectTitle,
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
-                  subtitle: Text('${pay.amount} • ${pay.method}'),
+                  subtitle: Text('${pay.amount} â€¢ ${pay.method}'),
                   trailing: StatusBadge(status: pay.status),
                 ),
               );
@@ -1046,7 +1053,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                 ),
               ),
               Text(
-                '${activeUser.subscriptionStatus} • Applied: ${vm.appliedCount}',
+                '${activeUser.subscriptionStatus} â€¢ Applied: ${vm.appliedCount}',
                 style: const TextStyle(
                   fontSize: 12,
                   color: AppColors.textMuted,

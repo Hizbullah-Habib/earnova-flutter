@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -172,7 +173,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
                         ],
                       ),
                       Text(
-                        '${project.title} • ${project.budget}',
+                        '${project.title} â€¢ ${project.budget}',
                         style: const TextStyle(
                           fontSize: 13,
                           color: AppColors.textMuted,
@@ -633,7 +634,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
                           margin: const EdgeInsets.only(bottom: 8),
                           child: ListTile(
                             title: Text(
-                              '${prop.studentName} • ${prop.bidAmount}',
+                              '${prop.studentName} â€¢ ${prop.bidAmount}',
                             ),
                             subtitle: Text(
                               '${prop.deliveryDays}\n${prop.coverLetter}',
@@ -779,9 +780,10 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
                   : 'No projects posted yet.',
               style: const TextStyle(color: AppColors.textMuted),
             ),
-            if (!activeOnly) ...[
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
+            if (kDebugMode && !activeOnly) ...[
+        if (kDebugMode) const SizedBox(height: 12),
+        if (kDebugMode)
+          OutlinedButton.icon(
                 onPressed: vm.seeding ? null : _seedDemoData,
                 icon: const Icon(Icons.auto_awesome),
                 label: Text(
@@ -841,8 +843,9 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
+        if (kDebugMode) const SizedBox(height: 12),
+        if (kDebugMode)
+          OutlinedButton.icon(
           onPressed: vm.seeding ? null : _seedDemoData,
           icon: const Icon(Icons.playlist_add_check_rounded),
           label: Text(
@@ -856,7 +859,8 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
           ),
           onPressed: _logout,
           icon: const Icon(Icons.logout),
-          label: const Text('Sign Out'),
+          label: const Text('Sign Out'),
+
         ),
         const SizedBox(height: 10),
         OutlinedButton.icon(
@@ -894,7 +898,7 @@ class _ClientHomeScreenState extends State<ClientHomeScreen> {
                 ),
               ),
               const Text(
-                'Client Workspace • Earnova',
+                'Client Workspace â€¢ Earnova',
                 style: TextStyle(fontSize: 12, color: AppColors.textMuted),
               ),
             ],

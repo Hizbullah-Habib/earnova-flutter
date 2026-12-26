@@ -66,7 +66,7 @@ class AdminViewModel extends ChangeNotifier {
     try {
       final fetchedUsers = await _db.fetchAllUsers();
       var fetchedPayments = await _db.fetchAllPayments();
-      if (fetchedPayments.isEmpty) {
+      if (kDebugMode && fetchedPayments.isEmpty) {
         await _db.seedDemoPayments();
         fetchedPayments = await _db.fetchAllPayments();
       }
